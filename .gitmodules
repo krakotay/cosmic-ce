@@ -4,7 +4,7 @@
     branch = master
 [submodule "cosmic-comp"]
     path = cosmic-comp
-    url = https://github.com/pop-os/cosmic-comp
+    url = https://github.com/krakotay/cosmic-comp.git
     branch = master
 [submodule "cosmic-panel"]
     path = cosmic-panel
