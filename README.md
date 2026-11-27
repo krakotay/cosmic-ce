@@ -30,9 +30,9 @@ The [COSMIC CE Desktop Portal fork](https://github.com/krakotay/xdg-desktop-port
 
 ### Build local Debian packages
 
-Run `just deb-build xdg-desktop-portal-cosmic` from the repository root to build the current checkout. The recipe accepts `cosmic-applets`, `cosmic-files`, `cosmic-viewer`, and `xdg-desktop-portal-cosmic`. Use `just deb-build all` to build all four. Packages go into `build/`.
+Run `just deb-build cosmic-comp` from the repository root to build the current checkout. The recipe accepts `cosmic-applets`, `cosmic-comp`, `cosmic-files`, `cosmic-viewer`, and `xdg-desktop-portal-cosmic`. Use `just deb-build all` to build every supported package. Packages go into `build/`.
 
-Local builds use `debhelper`, `dpkg-dev`, `just`, a Rust toolchain, and the native development libraries listed in each component's `debian/control`.
+Local builds use `debhelper`, `dpkg-dev`, `just`, a Rust toolchain, and the native development libraries listed in each component's `debian/control`. Cargo resolves dependencies from `Cargo.lock` and reuses its shared cache. For a populated cache, set `CARGO_NET_OFFLINE=true` to build without network access. Run `just clean-vendor` to remove generated vendor copies from the component checkouts. `just clean` also includes this step.
 
 <a name="cosmic-ce-canary-apt-repository"></a>
 

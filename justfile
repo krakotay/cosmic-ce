@@ -44,7 +44,11 @@ _sysext-metadata dir version=("nightly-" + `git rev-parse --short HEAD`):
     EOF
     echo "Done"
 
-clean:
+# Remove generated Cargo vendor copies without cleaning compiled outputs.
+clean-vendor:
+    bash scripts/clean-vendor.sh
+
+clean: clean-vendor
     rm -rf cosmic-sysext
     rm -rf cosmic-applets/target
     rm -rf cosmic-app-library/target

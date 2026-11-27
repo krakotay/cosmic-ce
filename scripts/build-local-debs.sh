@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-components=(cosmic-applets cosmic-files cosmic-viewer xdg-desktop-portal-cosmic)
+components=(cosmic-applets cosmic-comp cosmic-files cosmic-viewer xdg-desktop-portal-cosmic)
 requested=${1:-}
 if [[ "$requested" != all ]]; then
     selected=()
@@ -78,10 +78,18 @@ for component in "${components[@]}"; do
         } > debian/changelog
 
         export CARGO_TARGET_DIR="$source_dir/target"
-        case "$component" in
-            cosmic-applets) export VENDOR=0 ;;
-            cosmic-files|cosmic-viewer) just vendor ;;
-        esac
+        export VENDOR=0
+        # Binary-only local builds can use the shared Cargo cache. Keep the
+        # component's packaging and install rules in the disposable staging tree.
+        sed -i -E \
+            -e 's/^\tjust build-vendored$/\tjust build-release/' \
+            -e 's/^\ttest -e vendor\.tar && just build-vendored \|\| just build-release$/\tjust build-release/' \
+            -e 's/^(\t+just (.* )?build-release)(;|$)/\1 --locked\3/' \
+            debian/rules
+        if ! grep -Eq $'^\t+just (.* )?build-release --locked(;|$)' debian/rules; then
+            printf 'Unsupported Debian build recipe for %s.\n' "$component" >&2
+            exit 1
+        fi
         # Local tools such as Cargo from rustup may be outside dpkg's package inventory.
         dpkg-buildpackage -d -b -us -uc --no-pre-clean
 
