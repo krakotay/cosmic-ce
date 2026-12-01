@@ -60,7 +60,7 @@
     branch = master
 [submodule "cosmic-greeter"]
     path = cosmic-greeter
-    url = https://github.com/pop-os/cosmic-greeter
+    url = https://github.com/krakotay/cosmic-greeter.git
     branch = master
 [submodule "cosmic-screenshot"]
     path = cosmic-screenshot

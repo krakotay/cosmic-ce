@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-components=(cosmic-applets cosmic-comp cosmic-files cosmic-viewer xdg-desktop-portal-cosmic)
+components=(cosmic-applets cosmic-comp cosmic-files cosmic-greeter cosmic-viewer xdg-desktop-portal-cosmic)
 requested=${1:-}
 if [[ "$requested" != all ]]; then
     selected=()
@@ -31,6 +31,7 @@ exec 9>"$out/.deb-build.lock"
 flock 9
 
 unset HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy
+export NO_PROXY='*' no_proxy='*'
 export CARGO_NET_GIT_FETCH_WITH_CLI=true
 export DEB_BUILD_OPTIONS="${DEB_BUILD_OPTIONS:+$DEB_BUILD_OPTIONS }noautodbgsym"
 build_date=$(date +%Y%m%d)
@@ -57,6 +58,13 @@ for component in "${components[@]}"; do
             tar -c --null -T -
     ) | tar -x -C "$stage"
 
+    if [[ "$component" == cosmic-greeter ]] &&
+        grep -qx 'version https://git-lfs.github.com/spec/v1' "$stage/res/background.png"; then
+        git -C "$source_dir" lfs smudge -- res/background.png \
+            < "$stage/res/background.png" > "$stage/res/background.lfs"
+        mv "$stage/res/background.lfs" "$stage/res/background.png"
+    fi
+
     (
         cd "$stage"
         source=$(dpkg-parsechangelog --show-field Source)
@@ -79,6 +87,10 @@ for component in "${components[@]}"; do
 
         export CARGO_TARGET_DIR="$source_dir/target"
         export VENDOR=0
+        if [[ "$component" == cosmic-greeter ]]; then
+            export VERGEN_GIT_SHA="$(git -C "$source_dir" rev-parse HEAD)"
+            export VERGEN_GIT_COMMIT_DATE="$(git -C "$source_dir" show -s --format=%cs HEAD)"
+        fi
         # Binary-only local builds can use the shared Cargo cache. Keep the
         # component's packaging and install rules in the disposable staging tree.
         sed -i -E \

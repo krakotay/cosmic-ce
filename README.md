@@ -28,11 +28,24 @@ The [COSMIC CE Files fork](https://github.com/krakotay/cosmic-files) mirrors `po
 
 The [COSMIC CE Desktop Portal fork](https://github.com/krakotay/xdg-desktop-portal-cosmic) mirrors `pop-os/xdg-desktop-portal-cosmic:master` to its `upstream` branch daily. Its `master` carries the screenshot window grid. COSMIC CE builds the portal commit pinned by its submodule.
 
+The [COSMIC CE Greeter fork](https://github.com/krakotay/cosmic-greeter) mirrors `pop-os/cosmic-greeter:master` to its `upstream` branch daily. Its `master` supports phone unlock for an existing session.
+
 ### Build local Debian packages
 
-Run `just deb-build cosmic-comp` from the repository root to build the current checkout. The recipe accepts `cosmic-applets`, `cosmic-comp`, `cosmic-files`, `cosmic-viewer`, and `xdg-desktop-portal-cosmic`. Use `just deb-build all` to build every supported package. Packages go into `build/`.
+Run `just deb-build cosmic-comp` from the repository root to build the current checkout. The recipe accepts `cosmic-applets`, `cosmic-comp`, `cosmic-files`, `cosmic-greeter`, `cosmic-viewer`, and `xdg-desktop-portal-cosmic`. Use `just deb-build all` to build every supported package. Packages go into `build/`. Greeter builds also require Git LFS for the fallback background.
 
 Local builds use `debhelper`, `dpkg-dev`, `just`, a Rust toolchain, and the native development libraries listed in each component's `debian/control`. Cargo resolves dependencies from `Cargo.lock` and reuses its shared cache. For a populated cache, set `CARGO_NET_OFFLINE=true` to build without network access. Run `just clean-vendor` to remove generated vendor copies from the component checkouts. `just clean` also includes this step.
+
+### Unlock a session with NectarLink
+
+On Pop!_OS, the COSMIC CE `cosmic-greeter` and matching `cosmic-greeter-daemon` packages can provide the lock screen action in a standard COSMIC installation. The separate `cosmic-ce-phone-unlock` DEB supplies the PAM service and setup utility. Build it with `just deb-build-phone-unlock /path/to/nectarlink` from the NectarLink source revision matching your desktop app.
+
+1. Install the three local DEBs and start a fresh COSMIC session. Restart NectarLink after installing the PAM service.
+2. Pair the phone in NectarLink. Enable phone unlock on both devices and allow NectarLink notifications on Android.
+3. Open **Phone Unlock** from the app launcher. Choose the phone, confirm on Android, enter the key fingerprint displayed on Android, and approve the system prompt.
+4. On the lock screen, select **Unlock with phone** and confirm in NectarLink on Android. The devices need a direct local connection. You can cancel or use your password at any time.
+
+To remove the trusted phone from this account, open **Phone Unlock** and select **Remove phone**. The first login after boot still uses the normal sign-in screen.
 
 <a name="cosmic-ce-canary-apt-repository"></a>
 

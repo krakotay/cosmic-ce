@@ -9,6 +9,9 @@ build:
 deb-build package:
     bash scripts/build-local-debs.sh {{quote(package)}}
 
+deb-build-phone-unlock nectarlink="../nectarlink":
+    bash scripts/build-phone-unlock-deb.sh {{quote(nectarlink)}}
+
 install rootdir="" prefix="/usr/local": build
     while read -r component group; do {{ just }} _install-component "$component" {{quote(rootdir)}} {{quote(prefix)}} || exit; done < scripts/sysext-components.tsv
 

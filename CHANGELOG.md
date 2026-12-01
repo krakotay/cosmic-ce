@@ -4,6 +4,7 @@ This changelog covers user-facing differences from upstream COSMIC.
 
 ## Unreleased
 
+- **Lock screen** can unlock an existing session with a fingerprint confirmation on an enrolled phone using NectarLink.
 - **Screenshots** show open windows in a grid. The active window is placed in the cell nearest the pointer on its display, even if the pointer is stationary. Previews load progressively, and the selected window is captured at full resolution.
 - **Screenshots** copy the PNG to the clipboard even after the picker closes and returns focus to the desktop.
 - **Desktop portal** handles a lost Wayland connection without panicking or flooding the journal with repeated errors.

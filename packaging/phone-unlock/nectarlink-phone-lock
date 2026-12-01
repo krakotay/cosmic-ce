@@ -1,0 +1,5 @@
+#%PAM-1.0
+auth requisite pam_nologin.so
+auth required libpam_nectarlink_phone_unlock.so
+account requisite libpam_nectarlink_phone_unlock.so
+account include common-account

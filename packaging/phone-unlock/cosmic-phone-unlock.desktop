@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Phone Unlock
+Name[ru]=Разблокировка телефоном
+Comment=Manage the phone that can unlock your COSMIC session
+Comment[ru]=Настроить телефон для разблокировки сеанса COSMIC
+Exec=/usr/bin/cosmic-phone-unlock
+Icon=system-lock-screen-symbolic
+Terminal=false
+Categories=Settings;Security;

@@ -1,0 +1,8 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: NectarLink
+Source: https://github.com/thtbee/nectarlink
+
+Files: *
+Copyright: The NectarLink contributors and COSMIC CE contributors
+License: GPL-3+
+ See /usr/share/common-licenses/GPL-3 for the full text.
