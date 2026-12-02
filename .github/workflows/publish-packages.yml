@@ -34,30 +34,47 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+          fetch-depth: ${{ inputs.channel == 'stable' && '0' || '1' }}
       - run: mkdir -p packages
       - uses: actions/download-artifact@v4
+        if: inputs.channel == 'canary'
         with:
           pattern: deb-*
           path: packages
+      - name: Download the published Stable release
+        if: inputs.channel == 'stable'
+        id: stable
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          [[ "$tag" =~ ^v[0-9]+[.][0-9]+[.][0-9]+$ ]]
+          git rev-parse --verify "refs/tags/$tag^{commit}"
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir packages/deb-stable \
+            --pattern '*.deb' --pattern packages.tsv.asc
+          printf 'tag=%s\n' "$tag" >> "$GITHUB_OUTPUT"
       - name: Create and validate the signed APT archive
         id: archive
         env:
           APT_SIGNING_KEY: ${{ secrets.apt-signing-key }}
+          CHANNEL: ${{ inputs.channel }}
+          STABLE_TAG: ${{ steps.stable.outputs.tag }}
         run: |
           if ! compgen -G 'packages/deb-*/*.deb' >/dev/null; then
+            [[ "$CHANNEL" == canary ]]
             echo 'No successful DEBs to publish.'
             exit 0
           fi
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends apt-utils
-          bash scripts/publish-canary-apt.sh packages canary-site
+          bash scripts/publish-canary-apt.sh packages apt-site "$CHANNEL"
           echo 'ready=true' >> "$GITHUB_OUTPUT"
       - uses: actions/upload-pages-artifact@v4
         if: steps.archive.outputs.ready == 'true'
         with:
           name: github-pages-${{ github.run_attempt }}
-          path: canary-site
-      - name: Deploy the Canary APT archive
+          path: apt-site
+      - name: Deploy the APT archives
         if: steps.archive.outputs.ready == 'true'
         id: deploy
         uses: actions/deploy-pages@v4

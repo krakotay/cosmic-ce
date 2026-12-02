@@ -8,13 +8,15 @@ usage() {
     cat <<'HELP'
 Usage: install.sh (--canary|--stable) [--package NAME ...]
                   [--list-packages | --download-only]
-       install.sh --canary --add-apt-repository [--package NAME ...] [--repository-only]
+       install.sh (--canary|--stable) --add-apt-repository [--package NAME ...] [--repository-only]
+       install.sh (--canary|--stable) --no-priority
 
 Without --package, install the desktop. Repeat --package to choose several packages.
 --list-packages shows the release packages for this system.
 --download-only saves the chosen packages to the current directory without installing.
---add-apt-repository enables canary updates on Pop!_OS.
+--add-apt-repository prioritizes the selected COSMIC CE archive on Pop!_OS.
 --repository-only configures the repository without installing packages.
+--no-priority configures a low-priority archive for explicit package selection.
 HELP
 }
 
@@ -177,7 +179,7 @@ use_release_packages() (
 )
 
 main() {
-    local channel= add_archive=0 repository_only=0 download_only=0 list_only=0 format= rollback=0
+    local channel= add_archive=0 repository_only=0 no_priority=0 download_only=0 list_only=0 format= rollback=0
     local -a packages=() dependency_options=()
     local -A requested=()
 
@@ -204,6 +206,7 @@ main() {
                 ;;
             --add-apt-repository) add_archive=1 ;;
             --repository-only) repository_only=1 ;;
+            --no-priority) add_archive=1; repository_only=1; no_priority=1 ;;
             --download-only) download_only=1 ;;
             --list-packages) list_only=1 ;;
             -h|--help) usage; return ;;
@@ -217,7 +220,8 @@ main() {
         return 2
     fi
     if (( download_only + list_only + repository_only > 1 || (list_only && ${#packages[@]}) ||
-          (add_archive && (download_only || list_only)) || (repository_only && ! add_archive) )); then
+          (add_archive && (download_only || list_only)) || (repository_only && ! add_archive) ||
+          (no_priority && ${#packages[@]}) )); then
         usage >&2
         return 2
     fi
@@ -251,23 +255,25 @@ main() {
         return
     fi
 
+    archive_settings
     if (( add_archive )); then
-        if [[ "$format:$channel" != deb:canary ]]; then
-            echo "The APT repository is available for Pop!_OS Canary." >&2
+        if [[ "$format" != deb ]]; then
+            echo "The APT repositories are available on Pop!_OS." >&2
             return 2
         fi
-        enable_canary "${packages[@]}"
+        enable_archive "${packages[@]}"
         if (( ! repository_only )); then
             if (( ${#packages[@]} )); then
                 install_apt_selection "${packages[@]}"
             else
-                switch_to_canary
+                switch_to_archive
             fi
         fi
-    elif [[ "$format:$channel" == deb:canary && -f "$source_file" ]] &&
-         (( ! list_only && ! download_only && ! ${#packages[@]} )); then
+    elif [[ "$format" == deb && -f "$source_file" ]] &&
+         (( ! list_only && ! download_only && ! ${#packages[@]} )) &&
+         [[ -n "$(archive_candidate cosmic-session)" && -n "$(archive_candidate cosmic-sound-theme)" ]]; then
         apt-get update
-        switch_to_canary
+        switch_to_archive
     else
         use_release_packages
     fi

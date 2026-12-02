@@ -80,44 +80,51 @@ You can also download the individual Viewer DEB or RPM under **Assets** and inst
 
 <a name="keep-selected-canary-packages-updated-on-popos"></a>
 
-### Keep selected Canary packages updated on Pop!_OS
+### Automatic updates on Pop!_OS
 
-Add the signed COSMIC CE Canary APT archive hosted on the fork's GitHub Pages. The installer pins just the packages you select. In this example, subsequent APT upgrades track CE for `cosmic-viewer` and use your regular sources for the rest of COSMIC.
-
-```sh
-curl -fsSL https://github.com/krakotay/cosmic-ce/releases/download/canary/install.sh |
-  sudo sh -s -- --canary --add-apt-repository --package cosmic-viewer
-```
-
-Running this again with `--add-apt-repository` replaces the previous selection. Use `--repository-only` to set the pin without installing packages. To return already installed CE packages to their distribution versions, use the rollback script.
-
-### Switch the desktop
-
-On **Pop!_OS**, omit `--package` and enable the Canary archive for the desktop.
+To install Stable and receive updates through `apt upgrade`, add the signed Stable archive.
 
 ```sh
-curl -fsSL https://github.com/krakotay/cosmic-ce/releases/download/canary/install.sh |
-  sudo sh -s -- --canary --add-apt-repository
+curl -fsSL https://krakotay.github.io/cosmic-ce/apt-stable/install.sh | sudo bash
 ```
 
-On **Fedora**, omit `--package` to install the desktop RPMs together. Rerun the installer to take a newer CE build.
+Use `/apt/install.sh` for Canary. Either installer replaces the previous COSMIC CE channel and gives its packages APT priority 1002, above the default Pop!_OS priority of 1001. To track individual CE packages and keep the rest on your regular sources, pass `--package` for each one.
+
+```sh
+curl -fsSL https://krakotay.github.io/cosmic-ce/apt-stable/install.sh |
+  sudo bash -s -- --package cosmic-viewer
+```
+
+Add `--repository-only` to configure the archive and priority without installing packages. To connect the archive at priority 1 for explicit opt-in, use `--no-priority`.
+
+```sh
+curl -fsSL https://krakotay.github.io/cosmic-ce/apt-stable/install.sh |
+  sudo bash -s -- --no-priority
+apt-cache madison cosmic-viewer
+```
+
+To opt in to a specific build in this mode, copy its version from `apt-cache madison` and run `sudo apt install cosmic-viewer=<version>`.
+
+### Switch the desktop on Fedora
+
+Omit `--package` to install the desktop RPMs together. Rerun the installer to take a newer CE build.
 
 ```sh
 curl -fsSL https://github.com/krakotay/cosmic-ce/releases/download/canary/install.sh |
   sudo sh -s -- --canary
 ```
 
-Review the package transaction, then log out and back in. Stable uses release files on both distributions.
+For Stable, use the latest release installer with `--stable`. Review the package transaction, then log out and back in.
 
 ### Restore the distribution packages
 
 If the desktop fails to start, open a text console with **Ctrl+Alt+F3** and log in.
 
 ```sh
-curl -fsSL https://github.com/krakotay/cosmic-ce/releases/download/canary/rollback.sh | sudo sh
+curl -fsSL https://krakotay.github.io/cosmic-ce/rollback.sh | sudo bash
 ```
 
-On Pop!_OS, rollback removes the Canary APT configuration and reinstalls Pop!_OS versions. On Fedora, it synchronizes installed CE packages with the official Fedora repositories. Review any proposed removal of packages without a distribution counterpart, such as the CE sound theme. The Stable release includes the same rollback command.
+On Pop!_OS, rollback removes the COSMIC CE APT configuration and reinstalls Pop!_OS versions. On Fedora, it synchronizes installed CE packages with the official Fedora repositories. Review any proposed removal of packages without a distribution counterpart, such as the CE sound theme.
 
 ### Build a package or publish a release
 
@@ -125,11 +132,11 @@ In the [COSMIC CE Packages workflow](.github/workflows/canary.yml), enter `cosmi
 
 Each successful Canary component built on `master` updates its files in the [Canary prerelease](https://github.com/krakotay/cosmic-ce/releases/tag/canary) as soon as its packaging job finishes. Each format has a fixed download name, such as `cosmic-viewer.deb` or `cosmic-viewer.rpm`. The signed installer list updates with each publication, and the complete archives refresh after the package jobs finish. Packages missing from a run retain their last successful versions. Arch and Fedora transaction checks report their own results in Actions.
 
-The [GitHub Pages APT archive](https://krakotay.github.io/cosmic-ce/) is the endpoint used by `apt update` for Pop!_OS. Its signed index refreshes once the DEB jobs finish and carries forward previously published DEBs that were skipped or failed.
+The [GitHub Pages APT archives](https://krakotay.github.io/cosmic-ce/) serve signed updates for Pop!_OS. Canary refreshes once the DEB jobs finish and retains previously published DEBs that were skipped or failed. Stable refreshes from the signed assets of the latest versioned release.
 
 To restore packages from a completed Canary CI run on `master`, enter its Actions run ID in **recover-run** while the artifacts are still available.
 
-For Stable, pin the upstream release in `packaging/stable-upstream-version` and add a matching release heading to `CHANGELOG.md`. The tag and package version add one to the upstream patch number, so COSMIC Epoch 1.12.0 becomes COSMIC CE 1.12.1. Run the workflow on `master` with **channel** set to **stable**, **component** empty, and **format** set to **both**. The workflow publishes the versioned release after the full build succeeds.
+For Stable, pin the upstream release in `packaging/stable-upstream-version` and add a matching release heading to `CHANGELOG.md`. The tag and package version add one to the upstream patch number, so COSMIC Epoch 1.12.0 becomes COSMIC CE 1.12.1. Run the workflow on `master` with **channel** set to **stable**, **component** empty, and **format** set to **both**. The workflow publishes the versioned release after the full build succeeds and updates its signed APT archive. **Publish Stable APT** can republish the latest Stable archive without rebuilding.
 
 Package builds can reuse Rust compiler caches from `master` for the same component and format.
 

@@ -1,8 +1,19 @@
-source_file=/etc/apt/sources.list.d/cosmic-ce-canary.sources
-preferences_file=/etc/apt/preferences.d/cosmic-ce-canary
 keyring=/etc/apt/keyrings/cosmic-ce-archive.asc
-archive=https://krakotay.github.io/cosmic-ce/apt
+ce_apt_base=https://krakotay.github.io/cosmic-ce/apt
 package_state='${db:Status-Abbrev}\t${binary:Package}\t${Version}\n'
+
+archive_settings() {
+    local other_channel=stable
+    archive=$ce_apt_base
+    if [[ "$channel" == stable ]]; then
+        archive+=-stable
+        other_channel=canary
+    fi
+    source_file="/etc/apt/sources.list.d/cosmic-ce-$channel.sources"
+    preferences_file="/etc/apt/preferences.d/cosmic-ce-$channel"
+    other_source_file="/etc/apt/sources.list.d/cosmic-ce-$other_channel.sources"
+    other_preferences_file="/etc/apt/preferences.d/cosmic-ce-$other_channel"
+}
 
 install_archive_key() (
     work=$(mktemp -d)
@@ -16,32 +27,35 @@ install_archive_key() (
     install -m 0644 "$work/key.asc" "$keyring"
 )
 
-configure_canary() {
-    local priority=1001
-    if (( $# )); then
+configure_archive() {
+    local priority=1002
+    if (( no_priority )); then
+        priority=1
+    elif (( $# )); then
         priority=-1
     fi
     {
         if (( $# )); then
-            printf 'Package: %s\nPin: release o=cosmic-ce-canary\nPin-Priority: 1001\n\n' "$*"
+            printf 'Package: %s\nPin: release o=cosmic-ce-%s\nPin-Priority: 1002\n\n' "$*" "$channel"
         fi
-        printf 'Package: *\nPin: release o=cosmic-ce-canary\nPin-Priority: %s\n' "$priority"
+        printf 'Package: *\nPin: release o=cosmic-ce-%s\nPin-Priority: %s\n' "$channel" "$priority"
     } > "$preferences_file"
 }
 
-enable_canary() (
+enable_archive() (
     local previous file package candidate
+    local -a config=("$source_file" "$preferences_file" "$other_source_file" "$other_preferences_file" "$keyring")
     previous=$(mktemp -d)
     trap 'rm -rf "$previous"' EXIT
-    for file in "$source_file" "$preferences_file" "$keyring"; do
+    for file in "${config[@]}"; do
         if [[ -f "$file" ]]; then
             cp -p -- "$file" "$previous/"
         fi
     done
-    restore_canary_config() {
+    restore_archive_config() {
         local status=$?
         if (( status )); then
-            for file in "$source_file" "$preferences_file" "$keyring"; do
+            for file in "${config[@]}"; do
                 if [[ -f "$previous/${file##*/}" ]]; then
                     cp -p -- "$previous/${file##*/}" "$file"
                 else
@@ -51,9 +65,10 @@ enable_canary() (
         fi
         rm -rf "$previous"
     }
+    trap restore_archive_config EXIT
     install_archive_key
-    trap restore_canary_config EXIT
-    configure_canary "$@"
+    rm -f -- "$other_source_file" "$other_preferences_file"
+    configure_archive "$@"
     cat > "$source_file" <<APT
 Types: deb
 URIs: $archive
@@ -64,25 +79,31 @@ Signed-By: $keyring $signing_fingerprint
 APT
     apt-get -o APT::Update::Error-Mode=any update
     for package in "$@"; do
-        candidate=$(canary_candidate "$package")
+        candidate=$(archive_candidate "$package")
         if [[ -z "$candidate" ]]; then
-            printf 'APT does not have a COSMIC CE Canary candidate for %s.\n' "$package" >&2
+            printf 'APT does not have a COSMIC CE %s candidate for %s.\n' "${channel^}" "$package" >&2
             exit 1
         fi
     done
 )
 
-canary_candidate() {
-    LC_ALL=C apt-cache policy "$1" | awk '$1 == "Candidate:" && $2 ~ /[+]cosmicce0[.]build/ {print $2}'
+archive_candidate() {
+    local candidate
+    candidate=$(LC_ALL=C apt-cache policy "$1" | awk '$1 == "Candidate:" && $2 ~ /[+]cosmicce0[.]build/ {print $2}')
+    if [[ -n "$candidate" ]]; then
+        LC_ALL=C apt-cache madison "$1" | awk -F ' *\\| *' -v version="$candidate" -v archive="$archive" '
+            $2 == version { split($3, repository, " "); if (repository[1] == archive && !found++) print $2 }
+        '
+    fi
 }
 
-switch_to_canary() {
+switch_to_archive() {
     local installed candidate package
     local -a packages=(cosmic-session cosmic-sound-theme)
     for package in "${packages[@]}"; do
-        candidate=$(canary_candidate "$package")
+        candidate=$(archive_candidate "$package")
         if [[ -z "$candidate" ]]; then
-            printf 'APT does not have a COSMIC CE Canary candidate for %s.\n' "$package" >&2
+            printf 'APT does not have a COSMIC CE %s candidate for %s.\n' "${channel^}" "$package" >&2
             return 1
         fi
     done
@@ -95,7 +116,7 @@ switch_to_canary() {
             cosmic-*|pop-launcher|pop-launcher:*|pop-launcher-system76-power|xdg-desktop-portal-cosmic|xdg-desktop-portal-cosmic:*) ;;
             *) continue ;;
         esac
-        candidate=$(canary_candidate "$package")
+        candidate=$(archive_candidate "$package")
         if [[ -n "$candidate" ]]; then
             packages+=("$package")
         fi
@@ -108,7 +129,8 @@ switch_to_canary() {
 restore_upstream() {
     local installed state package version preview
     local -a originals=()
-    rm -f "$source_file" "$preferences_file"
+    rm -f /etc/apt/sources.list.d/cosmic-ce-{canary,stable}.sources \
+        /etc/apt/preferences.d/cosmic-ce-{canary,stable}
     apt-get update
 
     installed=$(dpkg-query -W -f="$package_state")
@@ -144,9 +166,9 @@ install_apt_selection() {
     local package candidate
     local -a versions=()
     for package in "$@"; do
-        candidate=$(canary_candidate "$package")
+        candidate=$(archive_candidate "$package")
         if [[ -z "$candidate" ]]; then
-            printf 'APT does not have a COSMIC CE Canary candidate for %s.\n' "$package" >&2
+            printf 'APT does not have a COSMIC CE %s candidate for %s.\n' "${channel^}" "$package" >&2
             return 1
         fi
         versions+=("$package=$candidate")

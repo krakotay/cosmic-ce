@@ -97,3 +97,17 @@ jobs:
       package-run: ${{ inputs.recover-run }}
     secrets:
       apt-signing-key: ${{ secrets.COSMIC_CE_APT_SIGNING_KEY }}
+
+  publish-stable-apt:
+    needs: release
+    if: inputs.channel == 'stable' && needs.release.result == 'success'
+    uses: ./.github/workflows/publish-packages.yml
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    with:
+      apt: true
+      channel: stable
+    secrets:
+      apt-signing-key: ${{ secrets.COSMIC_CE_APT_SIGNING_KEY }}

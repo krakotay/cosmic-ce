@@ -1,0 +1,20 @@
+name: Publish Stable APT
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    uses: ./.github/workflows/publish-packages.yml
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    with:
+      apt: true
+      channel: stable
+    secrets:
+      apt-signing-key: ${{ secrets.COSMIC_CE_APT_SIGNING_KEY }}
