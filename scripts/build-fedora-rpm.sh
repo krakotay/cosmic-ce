@@ -3,6 +3,7 @@ set -euo pipefail
 
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 source_dir="$root/${COMPONENT:?}"
+channel=${CHANNEL:-canary}
 build_number="${GITHUB_RUN_ID:?}.${GITHUB_RUN_ATTEMPT:?}"
 [[ "$build_number" =~ ^[0-9]+[.][0-9]+$ ]]
 export CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-2}
@@ -119,7 +120,7 @@ case "$name" in
         fi
         ;;
 esac
-if [[ "${CHANNEL:-canary}" == stable ]]; then
+if [[ "$channel" == stable ]]; then
     stable_version=$(bash "$root/scripts/stable-version.sh")
     sed -i "s/^Version:.*/Version: $stable_version/" "$spec"
 fi
@@ -164,13 +165,22 @@ if grep -q '^Source1: vendor.tar.gz$' "$spec"; then
     rm -rf -- "$work/$name"
 fi
 
-if [[ "$name" == cosmic-settings ]]; then
-    # Fedora forces full Rust debug info even without a debuginfo subpackage.
-    # Avoid whole-program LTO and full debug info on the hosted runner.
-    export CARGO_PROFILE_RELEASE_LTO=off
-    sed -i '/^just build-release /i export RUSTFLAGS="${RUSTFLAGS/-Cdebuginfo=2/-Cdebuginfo=0}"' "$spec"
+rpm_options=(--define "_topdir $work" --define 'debug_package %{nil}')
+if [[ "$channel" == stable ]]; then
+    # Fedora adds Rust debug info independently of debuginfo subpackages.
+    # Package the optimized build without a second compilation in %check.
+    rpm_options+=(--nocheck --define 'rustflags_debuginfo 0')
+    export CARGO_PROFILE_RELEASE_DEBUG=0 CARGO_PROFILE_RPM_DEBUG=0
 fi
-rpmbuild --define "_topdir $work" --define 'debug_package %{nil}' -bb "$spec"
+
+if [[ "$name" == cosmic-settings ]]; then
+    # Avoid whole-program LTO on the hosted runner.
+    export CARGO_PROFILE_RELEASE_LTO=off
+    if [[ "$channel" == canary ]]; then
+        sed -i '/^just build-release /i export RUSTFLAGS="${RUSTFLAGS/-Cdebuginfo=2/-Cdebuginfo=0}"' "$spec"
+    fi
+fi
+rpmbuild "${rpm_options[@]}" -bb "$spec"
 if [[ "${RUSTC_WRAPPER:-}" == sccache ]]; then
     sccache --show-stats || true
 fi

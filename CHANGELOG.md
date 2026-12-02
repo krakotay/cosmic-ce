@@ -4,6 +4,8 @@ This changelog covers user-facing differences from upstream COSMIC.
 
 ## Unreleased
 
+- **Fedora Stable RPMs** build optimized binaries without Rust debug information or a separate package test compilation.
+
 ## 1.12.1
 
 - **Upstream base** is COSMIC Epoch 1.12.0. Stable COSMIC CE releases use the same major and minor numbers and add one to the upstream patch number.
