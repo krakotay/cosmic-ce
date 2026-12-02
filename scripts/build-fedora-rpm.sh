@@ -119,6 +119,10 @@ case "$name" in
         fi
         ;;
 esac
+if [[ "${CHANNEL:-canary}" == stable ]]; then
+    stable_version=$(bash "$root/scripts/stable-version.sh")
+    sed -i "s/^Version:.*/Version: $stable_version/" "$spec"
+fi
 sed -i "s/^Release:.*/Release: 1000.cosmicce.$build_number%{?dist}/" "$spec"
 sed -i '/^%changelog$/,$d' "$spec"
 {
@@ -160,7 +164,7 @@ if grep -q '^Source1: vendor.tar.gz$' "$spec"; then
     rm -rf -- "$work/$name"
 fi
 
-if [[ "$name" == cosmic-settings && "${CHANNEL:-canary}" == canary ]]; then
+if [[ "$name" == cosmic-settings ]]; then
     # Fedora forces full Rust debug info even without a debuginfo subpackage.
     # Avoid whole-program LTO and full debug info on the hosted runner.
     export CARGO_PROFILE_RELEASE_LTO=off

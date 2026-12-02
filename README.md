@@ -53,7 +53,7 @@ To remove the trusted phone from this account, open **Phone Unlock** and select 
 
 COSMIC CE packages target **Pop!_OS 24.04 (amd64)** and **Fedora 45 (x86_64, non-Atomic)**. They use the distribution's package names and package manager, so you can replace one installed application or switch the desktop. Keep the official distribution repositories enabled for dependencies and rollback.
 
-The [Canary prerelease](https://github.com/krakotay/cosmic-ce/releases/tag/canary) and [Stable release](https://github.com/krakotay/cosmic-ce/releases/tag/stable), once published, include individual DEBs and RPMs, full archives, checksums, and the installers. The installer verifies the signed package list and the checksums of downloaded packages. It uses APT on Pop!_OS and DNF on Fedora.
+The [Canary prerelease](https://github.com/krakotay/cosmic-ce/releases/tag/canary) and [latest Stable release](https://github.com/krakotay/cosmic-ce/releases/latest) include individual DEBs and RPMs, full archives, checksums, and the installers. The installer verifies the signed package list and the checksums of downloaded packages. It uses APT on Pop!_OS and DNF on Fedora.
 
 ### Install or download just COSMIC Viewer
 
@@ -64,7 +64,7 @@ curl -fsSL https://github.com/krakotay/cosmic-ce/releases/download/canary/instal
   sudo sh -s -- --canary --package cosmic-viewer
 ```
 
-Repeat `--package` to select more applications, for example `--package cosmic-viewer --package cosmic-edit`. For Stable, use the installer under `releases/download/stable/` and pass `--stable`.
+Repeat `--package` to select more applications, for example `--package cosmic-viewer --package cosmic-edit`. For Stable, use the installer under `releases/latest/download/` and pass `--stable`.
 
 List the package names for your distribution or download Viewer into the current directory.
 
@@ -127,7 +127,9 @@ Each successful Canary component built on `master` updates its files in the [Can
 
 The [GitHub Pages APT archive](https://krakotay.github.io/cosmic-ce/) is the endpoint used by `apt update` for Pop!_OS. Its signed index refreshes once the DEB jobs finish and carries forward previously published DEBs that were skipped or failed.
 
-To restore packages from a completed Canary CI run on `master`, enter its Actions run ID in **recover-run** while the artifacts are still available. To publish Stable, run on `master` with **component** empty and **format** set to **both**. A Stable release requires a successful complete build.
+To restore packages from a completed Canary CI run on `master`, enter its Actions run ID in **recover-run** while the artifacts are still available.
+
+For Stable, pin the upstream release in `packaging/stable-upstream-version` and add a matching release heading to `CHANGELOG.md`. The tag and package version add one to the upstream patch number, so COSMIC Epoch 1.12.0 becomes COSMIC CE 1.12.1. Run the workflow on `master` with **channel** set to **stable**, **component** empty, and **format** set to **both**. The workflow publishes the versioned release after the full build succeeds.
 
 Package builds can reuse Rust compiler caches from `master` for the same component and format.
 

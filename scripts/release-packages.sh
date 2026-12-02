@@ -10,8 +10,16 @@ mode=${6:-release}
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 
 case "$channel" in
-    canary) title='COSMIC CE Canary'; release_flags=(--prerelease --latest=false) ;;
-    stable) title='COSMIC CE Stable'; release_flags=(--prerelease=false --latest) ;;
+    canary)
+        title='COSMIC CE Canary'
+        bundle_label=canary
+        ;;
+    stable)
+        stable_version=$(bash "$root/scripts/stable-version.sh")
+        release_tag="v$stable_version"
+        title="COSMIC CE $stable_version"
+        bundle_label=$stable_version
+        ;;
     *) exit 2 ;;
 esac
 [[ "$run_id" =~ ^[0-9]+$ ]]
@@ -52,7 +60,8 @@ debs=("$packages"/deb-*/*.deb)
 rpms=("$packages"/rpm-*/*.rpm)
 if (( !${#debs[@]} && !${#rpms[@]} )); then
     echo 'No packages to publish.'
-    exit 0
+    [[ "$channel" == canary ]] && exit 0
+    exit 1
 fi
 declare -A names=() versions=() sources=() canonical_names=()
 package_assets=()
@@ -69,19 +78,25 @@ for artifact in "${debs[@]}" "${rpms[@]}"; do
         *.rpm)
             format=rpm
             platform=fedora45
-            metadata=$(rpm -qp --qf '%{NAME} %{ARCH} %{RELEASE}' "$artifact")
-            read -r name arch version <<< "$metadata"
+            metadata=$(rpm -qp --qf '%{NAME} %{ARCH} %{RELEASE} %{VERSION}' "$artifact")
+            read -r name arch version rpm_version <<< "$metadata"
             [[ "$arch" =~ ^(x86_64|noarch)$ && "$version" =~ [.]cosmicce[.]$package_build[.]fc45$ ]]
             ;;
     esac
     build_number=${BASH_REMATCH[1]}
+    if [[ "$channel" == stable ]]; then
+        case "$format" in
+            deb) [[ "${version#*:}" == "$stable_version+cosmicce0.build$build_number" ]] ;;
+            rpm) [[ "$rpm_version" == "$stable_version" ]] ;;
+        esac
+    fi
     [[ "$name" =~ ^[a-z0-9][a-z0-9+.-]+$ && ! -v "names[$platform:$name]" ]]
     key="$platform:$name"
     canonical_names["$platform:${name//+/.}"]=$name
     if [[ "$channel" == canary ]]; then
         file="${name//+/.}.$format"
     else
-        file="${name//+/.}_${platform}_${arch}_${build_number}.$format"
+        file="${name//+/.}_${platform}_${arch}_${stable_version}.$format"
     fi
     [[ ! -e "$assets/$file" ]]
     package_assets+=("$assets/$file")
@@ -98,6 +113,9 @@ done
 bundle_script() {
     printf "#!/bin/sh\nset -eu\ninstaller=\$(cat <<'COSMIC_CE_INSTALL_PAYLOAD'\n"
     cat "$root/scripts/cosmic-ce-install.sh" "$root/scripts/cosmic-ce-apt.sh"
+    if [[ "$channel" == stable ]]; then
+        printf '\nstable_release_tag=%s\n' "$release_tag"
+    fi
     printf '\nmain "$@"\nCOSMIC_CE_INSTALL_PAYLOAD\n)\n'
     printf 'exec bash -c "$installer" %s %s\n' "$1" "$2"
 }
@@ -295,8 +313,8 @@ sh -n "$assets/install.sh"
 sh -n "$assets/rollback.sh"
 sh "$assets/install.sh" --help >/dev/null
 
-deb_bundle="cosmic-ce-$channel-amd64.tar.gz"
-rpm_bundle="cosmic-ce-$channel-fedora45-x86_64.tar.gz"
+deb_bundle="cosmic-ce-$bundle_label-amd64.tar.gz"
+rpm_bundle="cosmic-ce-$bundle_label-fedora45-x86_64.tar.gz"
 bundles=()
 cd "$work/bundles"
 deb_files=(deb-*/*.deb)
@@ -332,46 +350,50 @@ if [[ "$channel" == canary ]]; then
         printf '\nCanary assets appear as their builds finish. The signed installer list and archives retain the last successful version of each package.\n\n'
         cat "$root/CHANGELOG.md"
     } >> "$work/notes.md"
+else
+    printf '\n' >> "$work/notes.md"
+    awk -v heading="## $stable_version" '
+        $0 == heading { found = 1; next }
+        found && /^## / { exit }
+        found { print }
+        END { if (!found) exit 1 }
+    ' "$root/CHANGELOG.md" >> "$work/notes.md"
 fi
-
-ref="repos/$repository/git/refs/tags/$channel"
-update_tag() {
-    local current_sha
-    if current_sha=$(gh api "repos/$repository/git/ref/tags/$channel" --jq .object.sha 2>/dev/null); then
-        if [[ "$current_sha" != "$build_sha" ]]; then
-            gh api --method PATCH "$ref" -f sha="$build_sha" -F force=true --silent
-        fi
-    else
-        gh api --method POST "repos/$repository/git/refs" -f "ref=refs/tags/$channel" -f sha="$build_sha" --silent
-    fi
-}
 
 files=("$assets/install.sh" "$assets/rollback.sh" "$assets/cosmic-ce-archive.asc" "$assets/SHA256SUMS")
 for file in "${bundles[@]}"; do files+=("$assets/$file"); done
 if [[ "$channel" == canary ]]; then
     gh release upload canary "${files[@]}" --repo "$repository" --clobber
     gh release edit canary --repo "$repository" --title "$title" \
-        "${release_flags[@]}" --notes-file "$work/notes.md"
+        --prerelease --latest=false --notes-file "$work/notes.md"
     for file in "${!asset_ids[@]}"; do
         if [[ "$file" =~ $legacy || "$file" =~ $temporary_asset ]]; then
             delete_asset "${asset_ids[$file]}"
         fi
     done
-elif old_files=$(gh release view "$channel" --repo "$repository" --json assets --jq '.assets[].name'); then
-    # Upload the new packages before making them visible to the installer.
-    gh release upload "$channel" "${package_assets[@]}" "${files[@]}" --repo "$repository" --clobber
-    gh release upload "$channel" "$manifest" --repo "$repository" --clobber
-    update_tag
-    gh release edit "$channel" --repo "$repository" --title "$title" \
-        "${release_flags[@]}" --notes-file "$work/notes.md"
-    while read -r file; do
-        if [[ "$file" =~ _(pop24[.]04|fedora45)_(amd64|all|x86_64|noarch)_[0-9]+[.][0-9]+[.](deb|rpm)$ &&
-              ! -e "$assets/$file" ]]; then
-            gh release delete-asset "$channel" "$file" --repo "$repository" --yes
-        fi
-    done <<< "$old_files"
 else
-    update_tag
-    gh release create "$channel" "${package_assets[@]}" "${files[@]}" "$manifest" --repo "$repository" --verify-tag \
-        --title "$title" "${release_flags[@]}" --notes-file "$work/notes.md"
+    if ! tag_sha=$(gh api "repos/$repository/git/ref/tags/$release_tag" --jq .object.sha); then
+        gh api --method POST "repos/$repository/git/refs" \
+            -f "ref=refs/tags/$release_tag" -f sha="$build_sha" --silent
+        tag_sha=$build_sha
+    fi
+    if [[ "$tag_sha" != "$build_sha" ]]; then
+        printf 'Tag %s already points to %s\n' "$release_tag" "$tag_sha" >&2
+        exit 1
+    fi
+
+    if draft=$(gh release view "$release_tag" --repo "$repository" --json isDraft --jq .isDraft); then
+        if [[ "$draft" == false ]]; then
+            printf 'Release %s is already published\n' "$release_tag"
+            exit 0
+        fi
+        [[ "$draft" == true ]]
+    else
+        gh release create "$release_tag" --repo "$repository" --verify-tag --draft \
+            --title "$title" --notes-file "$work/notes.md"
+    fi
+    gh release upload "$release_tag" "${package_assets[@]}" "${files[@]}" "$manifest" \
+        --repo "$repository" --clobber
+    gh release edit "$release_tag" --repo "$repository" --draft=false --latest \
+        --title "$title" --notes-file "$work/notes.md"
 fi

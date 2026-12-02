@@ -33,9 +33,17 @@ if [[ "$COMPONENT" == cosmic-sound-theme ]]; then
     cp LICENSE debian/copyright
 fi
 
-version=$(dpkg-parsechangelog --show-field Version)
-build_version="${version}+cosmicce0.build${GITHUB_RUN_ID:?}.${GITHUB_RUN_ATTEMPT:?}"
 channel=${CHANNEL:-canary}
+version=$(dpkg-parsechangelog --show-field Version)
+if [[ "$channel" == stable ]]; then
+    stable_version=$(bash /src/scripts/stable-version.sh)
+    if [[ "$version" == *:* ]]; then
+        stable_version="${version%%:*}:$stable_version"
+    fi
+    dpkg --compare-versions "$stable_version" gt "$version"
+    version=$stable_version
+fi
+build_version="${version}+cosmicce0.build${GITHUB_RUN_ID:?}.${GITHUB_RUN_ATTEMPT:?}"
 {
     printf '%s (%s) noble; urgency=medium\n\n' "$(dpkg-parsechangelog --show-field Source)" "$build_version"
     printf '  * COSMIC CE %s build of %s.\n\n' "${channel^}" "$(git rev-parse --short HEAD)"

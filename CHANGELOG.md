@@ -4,6 +4,9 @@ This changelog covers user-facing differences from upstream COSMIC.
 
 ## Unreleased
 
+## 1.12.1
+
+- **Upstream base** is COSMIC Epoch 1.12.0. Stable COSMIC CE releases use the same major and minor numbers and add one to the upstream patch number.
 - **Lock screen** can unlock an existing session with a fingerprint confirmation on an enrolled phone using NectarLink.
 - **Screenshots** show open windows in a grid. The active window is placed in the cell nearest the pointer on its display, even if the pointer is stationary. Previews load progressively, and the selected window is captured at full resolution.
 - **Screenshots** copy the PNG to the clipboard even after the picker closes and returns focus to the desktop.

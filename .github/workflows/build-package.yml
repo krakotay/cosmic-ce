@@ -55,7 +55,7 @@ jobs:
           image_id=$(docker image inspect --format '{{.Id}}' "$IMAGE")
           source_sha=$(git -C "$COMPONENT" rev-parse HEAD)
           prefix="packages-sccache-v1-${{ runner.arch }}-$FORMAT-$COMPONENT-"
-          packaging=${{ hashFiles('scripts/build-canary-deb.sh', 'scripts/build-fedora-rpm.sh', 'packaging/fedora/**', 'packaging/cosmic-sound-theme/**', '.github/workflows/build-package.yml') }}
+          packaging=${{ hashFiles('scripts/build-canary-deb.sh', 'scripts/build-fedora-rpm.sh', 'scripts/stable-version.sh', 'packaging/stable-upstream-version', 'packaging/fedora/**', 'packaging/cosmic-sound-theme/**', '.github/workflows/build-package.yml') }}
           printf 'prefix=%s\nsource=%s\nkey=%s\n' "$prefix" "$prefix$source_sha-" \
             "$prefix$source_sha-${image_id#sha256:}-$packaging-$CHANNEL" >> "$GITHUB_OUTPUT"
       # Branch builds can restore master caches. Use the compiler cache with
@@ -78,13 +78,13 @@ jobs:
             rpm) script=build-fedora-rpm.sh ;;
           esac
           lto=()
-          if [[ "$CHANNEL" == canary && -f "$COMPONENT/Cargo.toml" ]] &&
+          if [[ -f "$COMPONENT/Cargo.toml" ]] &&
               awk '
                 /^[[:space:]]*\[/ { release = ($0 ~ /^[[:space:]]*\[profile[.]release\][[:space:]]*(#.*)?$/) }
                 release && /^[[:space:]]*lto[[:space:]]*=[[:space:]]*("fat"|\047fat\047|true)[[:space:]]*(#.*)?$/ { fat = 1 }
                 END { exit !fat }
               ' "$COMPONENT/Cargo.toml"; then
-            echo "Using Thin LTO for the Canary release profile."
+            echo "Using Thin LTO for the package release profile."
             lto=(-e CARGO_PROFILE_RELEASE_LTO=thin)
           fi
           docker run --rm -v "$GITHUB_WORKSPACE:/src" \

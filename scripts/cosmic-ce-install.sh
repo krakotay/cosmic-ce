@@ -82,6 +82,13 @@ use_release_packages() (
     fi
 
     local release_url="$release_root/$channel"
+    if [[ "$channel" == stable ]]; then
+        if [[ -n "${stable_release_tag:-}" ]]; then
+            release_url="$release_root/$stable_release_tag"
+        else
+            release_url="${release_root%/download}/latest/download"
+        fi
+    fi
     curl -fsSL "$release_url/cosmic-ce-archive.asc" -o "$work/key.asc"
     verify_signing_key "$work/key.asc" "$work/key.gpg"
     read_release_manifest() {
