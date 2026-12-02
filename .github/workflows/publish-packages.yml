@@ -98,16 +98,35 @@ jobs:
           sha=$GITHUB_SHA
           run=$GITHUB_RUN_ID
           if [[ -n "$PACKAGE_RUN" ]]; then
-            [[ "$CHANNEL" == canary && "$PACKAGE_RUN" =~ ^[0-9]+$ ]]
+            [[ "$PACKAGE_RUN" =~ ^[0-9]+$ ]]
             run=$PACKAGE_RUN
-            sha=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -er \
-              --arg repo "$GITHUB_REPOSITORY" \
-              'select(.event == "push" and .head_branch == "master" and .status == "completed" and
-              .path == ".github/workflows/ci.yml" and .head_repository.full_name == $repo) | .head_sha')
+            source_run=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run")
+            if [[ "$CHANNEL" == canary ]]; then
+              sha=$(jq -er --arg repo "$GITHUB_REPOSITORY" \
+                'select(.event == "push" and .head_branch == "master" and .status == "completed" and
+                .path == ".github/workflows/ci.yml" and .head_repository.full_name == $repo) | .head_sha' <<< "$source_run")
+            else
+              [[ "$CHANNEL" == stable ]]
+              sha=$(jq -er --arg repo "$GITHUB_REPOSITORY" \
+                'select(.event == "workflow_dispatch" and .head_branch == "master" and
+                .path == ".github/workflows/canary.yml" and .head_repository.full_name == $repo) | .head_sha' <<< "$source_run")
+              components=$(gh api "repos/$GITHUB_REPOSITORY/git/trees/$sha" \
+                --jq '[.tree[] | select(.mode == "160000") | .path]')
+              gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?filter=all&per_page=100" |
+                jq -se --argjson components "$components" '
+                  [.[].jobs[]] | group_by(.name) | map(max_by([.run_attempt, .id])) |
+                  map({key: .name, value: .conclusion}) | from_entries as $result |
+                  ($components | length > 0) and all($components[];
+                    $result["debs / build (\(.)) / build"] == "success" and
+                    $result["rpms / build (\(.)) / build"] == "success") and
+                  $result["rpms / verify-rpms"] == "success"
+                '
+            fi
           fi
           printf 'sha=%s\nrun=%s\n' "$sha" "$run" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v6
         with:
+          ref: ${{ inputs.channel == 'stable' && inputs.package-run != '' && steps.source.outputs.sha || github.sha }}
           persist-credentials: false
       - run: mkdir -p packages
       - uses: actions/download-artifact@v4

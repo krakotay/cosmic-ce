@@ -136,7 +136,7 @@ The [GitHub Pages APT archives](https://krakotay.github.io/cosmic-ce/) serve sig
 
 To restore packages from a completed Canary CI run on `master`, enter its Actions run ID in **recover-run** while the artifacts are still available.
 
-For Stable, pin the upstream release in `packaging/stable-upstream-version` and add a matching release heading to `CHANGELOG.md`. The tag and package version add one to the upstream patch number, so COSMIC Epoch 1.12.0 becomes COSMIC CE 1.12.1. Run the workflow on `master` with **channel** set to **stable**, **component** empty, and **format** set to **both**. The workflow publishes the versioned release after the full build succeeds and updates its signed APT archive. **Publish Stable APT** can republish the latest Stable archive without rebuilding.
+For Stable, pin the upstream release in `packaging/stable-upstream-version` and add a matching release heading to `CHANGELOG.md`. The tag and package version add one to the upstream patch number, so COSMIC Epoch 1.12.0 becomes COSMIC CE 1.12.1. Run the workflow on `master` with **channel** set to **stable**, **component** empty, and **format** set to **both**. The workflow publishes the versioned release after the full build succeeds and updates its signed APT archive. If publication fails after a complete build, pass that run ID in **recover-run** while the artifacts are available. **Publish Stable APT** can republish the latest Stable archive without rebuilding.
 
 Package builds can reuse Rust compiler caches from `master` for the same component and format.
 

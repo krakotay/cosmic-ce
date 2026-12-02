@@ -17,7 +17,7 @@ on:
         options: [both, deb, rpm]
         default: both
       recover-run:
-        description: Optional CI run ID from a master push to restore packages to the Canary prerelease
+        description: Build run ID for republishing validated packages
         type: string
 
 permissions:
@@ -88,19 +88,23 @@ jobs:
   recover-release:
     if: >-
       github.repository == 'krakotay/cosmic-ce' && github.ref == 'refs/heads/master' &&
-      inputs.channel == 'canary' && inputs.recover-run != ''
+      inputs.recover-run != '' &&
+      (inputs.channel == 'canary' || (inputs.component == '' && inputs.format == 'both'))
     uses: ./.github/workflows/publish-packages.yml
     permissions:
       actions: read
       contents: write
     with:
+      channel: ${{ inputs.channel }}
       package-run: ${{ inputs.recover-run }}
     secrets:
       apt-signing-key: ${{ secrets.COSMIC_CE_APT_SIGNING_KEY }}
 
   publish-stable-apt:
-    needs: release
-    if: inputs.channel == 'stable' && needs.release.result == 'success'
+    needs: [release, recover-release]
+    if: >-
+      !cancelled() && inputs.channel == 'stable' &&
+      (needs.release.result == 'success' || needs.recover-release.result == 'success')
     uses: ./.github/workflows/publish-packages.yml
     permissions:
       contents: read
